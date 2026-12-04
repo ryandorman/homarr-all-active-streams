@@ -1,0 +1,102 @@
+{
+  "$schema": "homarr-custom-widget-v2",
+  "name": "Dispatcharr Now Playing",
+  "description": "Channels currently streaming through Dispatcharr: logo, stream, state, viewers, uptime, codecs and bitrate, with optional client list and stop button.",
+  "iconUrl": "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons@master/png/dispatcharr.png",
+  "sources": {
+    "default": {
+      "name": "Dispatcharr",
+      "baseUrl": "http://dispatcharr.local:9191",
+      "auth": {
+        "type": "apiKeyHeader",
+        "name": "X-API-Key"
+      }
+    }
+  },
+  "requests": {
+    "live": {
+      "path": "/proxy/ts/status",
+      "trigger": "load",
+      "cacheSeconds": 5
+    },
+    "channelInfo": {
+      "kind": "query",
+      "trigger": "manual",
+      "method": "POST",
+      "path": "/api/channels/channels/by-uuids/",
+      "body": {
+        "uuids": [
+          {
+            "$param": "uuid"
+          }
+        ]
+      },
+      "permission": "view",
+      "cacheSeconds": 300
+    },
+    "currentProgram": {
+      "kind": "query",
+      "method": "POST",
+      "path": "/api/epg/current-programs/",
+      "trigger": "manual",
+      "body": {
+        "channel_uuids": [
+          {
+            "$param": "uuid"
+          }
+        ]
+      },
+      "permission": "view",
+      "cacheSeconds": 60
+    },
+    "stopChannel": {
+      "kind": "action",
+      "trigger": "manual",
+      "method": "POST",
+      "path": "/proxy/ts/stop/{param:channel_id}",
+      "permission": "modify",
+      "confirmation": {
+        "title": "Stop channel?",
+        "message": "This disconnects every viewer currently watching this channel.",
+        "confirmLabel": "Stop channel",
+        "destructive": true
+      },
+      "invalidates": [
+        "live"
+      ]
+    }
+  },
+  "options": {
+    "title": {
+      "label": "Header label",
+      "control": "text",
+      "default": "Dispatcharr"
+    },
+    "dispatcharrUrl": {
+      "label": "Dispatcharr URL for logos",
+      "description": "Browser-reachable Dispatcharr address (e.g. https://dispatcharr.example.com) used to load channel logos. Leave empty to show a TV icon instead.",
+      "control": "url",
+      "default": ""
+    },
+    "showProgram": {
+      "label": "Show current EPG program",
+      "description": "Program title, episode, progress and time left from Dispatcharr's guide data. Adds one lookup per channel per minute.",
+      "control": "switch",
+      "default": true
+    },
+    "showClients": {
+      "label": "Show connected clients",
+      "description": "List each viewer's IP address and user agent under the channel.",
+      "control": "switch",
+      "default": true
+    },
+    "showStopButton": {
+      "label": "Show stop button",
+      "description": "Lets board users with modify permission stop a channel (asks for confirmation).",
+      "control": "switch",
+      "default": false,
+      "advanced": true
+    }
+  },
+  "template": "<Stack gap=\"sm\" p=\"sm\" h=\"100%\" style={{ minWidth: 0, minHeight: 0 }}>\n  <Group justify=\"space-between\" wrap=\"nowrap\" gap=\"xs\">\n    <Group gap=\"xs\" wrap=\"nowrap\" style={{ minWidth: 0 }}>\n      <ThemeIcon color=\"teal\" variant=\"light\" radius=\"xl\" size=\"lg\"><Icon name=\"broadcast\" size={20} /></ThemeIcon>\n      <Stack gap={0} style={{ minWidth: 0 }}>\n        <Text size=\"xs\" c=\"dimmed\" tt=\"uppercase\" fw={700}>{options.title || \"Dispatcharr\"}</Text>\n        {status.live?.ok !== false && !status.live?.loading && <Text size=\"sm\" fw={600}>{(data.live?.channels ?? []).length} {(data.live?.channels ?? []).length === 1 ? \"channel\" : \"channels\"} · {(data.live?.channels ?? []).reduce((sum, channel) => sum + (typeof channel.client_count === \"number\" ? channel.client_count : 0), 0)} viewers</Text>}\n      </Stack>\n    </Group>\n    <RefreshButton requestId=\"live\" label=\"Refresh active channels\" size=\"xs\" />\n  </Group>\n  {status.live?.loading && <Stack gap=\"xs\"><Skeleton height={72} radius=\"md\" /><Skeleton height={72} radius=\"md\" /></Stack>}\n  {status.live?.ok === false && <Alert color=\"red\" title=\"Dispatcharr unavailable\">{status.live?.status === 401 || status.live?.status === 403 ? \"Dispatcharr rejected the API key. Use a key that belongs to an admin user.\" : (status.live?.error || \"Check the Dispatcharr URL and API key, then refresh.\")}</Alert>}\n  {!status.live?.loading && status.live?.ok !== false && (data.live?.channels ?? []).length === 0 && <Center style={{ flex: 1 }}><Stack gap={4} align=\"center\"><Icon name=\"player-pause\" size={28} /><Text size=\"sm\" c=\"dimmed\">Nothing is playing right now</Text></Stack></Center>}\n  {!status.live?.loading && status.live?.ok !== false && (data.live?.channels ?? []).length > 0 && <ScrollArea style={{ flex: 1, minHeight: 0 }} type=\"auto\"><Stack gap=\"xs\">\n    {(data.live?.channels ?? []).map((channel) => <Paper key={channel.channel_id} withBorder radius=\"md\" p=\"xs\">\n      <Stack gap={6}>\n        <Group justify=\"space-between\" wrap=\"nowrap\" align=\"flex-start\" gap=\"xs\">\n          <Group wrap=\"nowrap\" gap=\"sm\" style={{ minWidth: 0 }}>\n            {!options.dispatcharrUrl && <Avatar radius=\"sm\" size=\"md\" color=\"teal\"><Icon name=\"device-tv\" size={18} /></Avatar>}\n            {options.dispatcharrUrl && typeof channel.logo_id === \"number\" && <Avatar src={options.dispatcharrUrl.replace(/\\/$/, \"\") + \"/api/channels/logos/\" + channel.logo_id + \"/cache\"} alt={channel.channel_name || \"Channel logo\"} radius=\"sm\" size=\"md\" color=\"teal\" styles={{ image: { objectFit: \"contain\" } }}><Icon name=\"device-tv\" size={18} /></Avatar>}\n            {options.dispatcharrUrl && typeof channel.logo_id !== \"number\" && <SubFetch requestId=\"channelInfo\" params={{ uuid: String(channel.channel_id) }} fallback={<Avatar radius=\"sm\" size=\"md\" color=\"teal\"><Icon name=\"device-tv\" size={18} /></Avatar>} errorMessage=\"Logo lookup failed\">{(result) => Array.isArray(result) && typeof result[0]?.logo_id === \"number\" ? <Avatar src={options.dispatcharrUrl.replace(/\\/$/, \"\") + \"/api/channels/logos/\" + result[0].logo_id + \"/cache\"} alt={channel.channel_name || \"Channel logo\"} radius=\"sm\" size=\"md\" color=\"teal\" styles={{ image: { objectFit: \"contain\" } }}><Icon name=\"device-tv\" size={18} /></Avatar> : <Avatar radius=\"sm\" size=\"md\" color=\"teal\"><Icon name=\"device-tv\" size={18} /></Avatar>}</SubFetch>}\n            <Stack gap={0} style={{ minWidth: 0 }}>\n              <Text fw={700} size=\"sm\" lineClamp={1}>{channel.channel_name || \"Channel \" + String(channel.channel_id ?? \"\").slice(0, 8)}</Text>\n              {channel.stream_name && <Text size=\"xs\" c=\"dimmed\" lineClamp={1}>{channel.stream_name}</Text>}\n            </Stack>\n          </Group>\n          <Group gap={4} wrap=\"nowrap\">\n            {channel.healthy === false && <Badge size=\"xs\" color=\"orange\" variant=\"light\">Unhealthy</Badge>}\n            <Badge size=\"xs\" variant=\"light\" color={channel.state === \"active\" ? \"teal\" : channel.state === \"error\" ? \"red\" : channel.state === \"stopping\" || channel.state === \"stopped\" ? \"gray\" : \"yellow\"}>{String(channel.state || \"unknown\").replaceAll(\"_\", \" \")}</Badge>\n          </Group>\n        </Group>\n        {options.showProgram && <SubFetch requestId=\"currentProgram\" params={{ uuid: String(channel.channel_id) }} refreshInterval={60} fallback={<Skeleton height={14} width=\"60%\" radius=\"sm\" />} errorMessage=\"Program guide unavailable\">{(programs) => Array.isArray(programs) && programs[0]?.title ? <Stack gap={4}>\n          <Group gap={6} wrap=\"nowrap\" style={{ minWidth: 0 }}>\n            <Icon name=\"list-details\" size={14} />\n            <Text size=\"xs\" fw={600} lineClamp={1} style={{ minWidth: 0, flex: 1 }}>{programs[0].title}{(programs[0].season != null && programs[0].episode != null) || programs[0].sub_title ? <Text span c=\"dimmed\" fw={400}>{\" · \" + (programs[0].season != null && programs[0].episode != null ? \"S\" + programs[0].season + \" · E\" + programs[0].episode + (programs[0].sub_title ? \" · \" : \"\") : \"\") + (programs[0].sub_title || \"\")}</Text> : null}</Text>\n            {programs[0].is_live && <Badge size=\"xs\" color=\"red\" variant=\"light\">Live</Badge>}\n            {programs[0].is_new && <Badge size=\"xs\" color=\"blue\" variant=\"light\">New</Badge>}\n          </Group>\n          {Date.getTime(programs[0].end_time) > Date.getTime(programs[0].start_time) && <Group gap=\"xs\" wrap=\"nowrap\">\n            <Progress size=\"xs\" color=\"teal\" value={Math.min(100, Math.max(0, (Date.now() - Date.getTime(programs[0].start_time)) / (Date.getTime(programs[0].end_time) - Date.getTime(programs[0].start_time)) * 100))} style={{ flex: 1 }} />\n            <Group gap={4} wrap=\"nowrap\"><Icon name=\"clock\" size={14} /><Text size=\"xs\" style={{ whiteSpace: \"nowrap\", fontVariantNumeric: \"tabular-nums\" }}>{Math.max(0, Math.ceil((Date.getTime(programs[0].end_time) - Date.now()) / 60000)) + \"m left\"}</Text></Group>\n          </Group>}\n        </Stack> : null}</SubFetch>}\n        <Group gap={4}>\n          {channel.resolution && <Badge size=\"xs\" variant=\"outline\" color=\"gray\">{channel.resolution}</Badge>}\n          {typeof channel.source_fps === \"number\" && <Badge size=\"xs\" variant=\"outline\" color=\"gray\">{channel.source_fps.toLocaleString(\"en-US\", { maximumFractionDigits: 2 })} fps</Badge>}\n          {channel.video_codec && <Badge size=\"xs\" variant=\"outline\" color=\"gray\" tt=\"uppercase\">{channel.video_codec}</Badge>}\n          {channel.audio_codec && <Badge size=\"xs\" variant=\"outline\" color=\"gray\" tt=\"uppercase\">{channel.audio_codec}{channel.audio_channels ? \" \" + channel.audio_channels : \"\"}</Badge>}\n          {channel.avg_bitrate && <Badge size=\"xs\" variant=\"outline\" color=\"blue\">{channel.avg_bitrate}</Badge>}\n          {typeof channel.ffmpeg_speed === \"number\" && <Badge size=\"xs\" variant=\"outline\" color={channel.ffmpeg_speed < 0.98 ? \"orange\" : \"gray\"}>{channel.ffmpeg_speed.toLocaleString(\"en-US\", { maximumFractionDigits: 2 })}x</Badge>}\n        </Group>\n        <Group gap=\"md\" wrap=\"wrap\">\n          <Group gap={4} wrap=\"nowrap\"><Icon name=\"users\" size={14} /><Text size=\"xs\">{typeof channel.client_count === \"number\" ? channel.client_count : \"—\"} {channel.client_count === 1 ? \"viewer\" : \"viewers\"}</Text></Group>\n          <Group gap={4} wrap=\"nowrap\"><Icon name=\"history\" size={14} /><Text size=\"xs\" style={{ fontVariantNumeric: \"tabular-nums\" }}>{typeof channel.uptime === \"number\" && channel.uptime > 0 ? (channel.uptime >= 3600 ? Math.floor(channel.uptime / 3600) + \"h \" : \"\") + String(Math.floor((channel.uptime % 3600) / 60)).padStart(channel.uptime >= 3600 ? 2 : 1, \"0\") + \"m \" + String(Math.floor(channel.uptime % 60)).padStart(2, \"0\") + \"s\" : \"—\"}</Text></Group>\n          {typeof channel.total_bytes === \"number\" && <Group gap={4} wrap=\"nowrap\"><Icon name=\"download\" size={14} /><Text size=\"xs\" style={{ fontVariantNumeric: \"tabular-nums\" }}>{channel.total_bytes >= 1073741824 ? (channel.total_bytes / 1073741824).toFixed(2) + \" GiB\" : (channel.total_bytes / 1048576).toFixed(1) + \" MiB\"}</Text></Group>}\n        </Group>\n        {options.showClients && (channel.clients ?? []).length > 0 && <Stack gap={2} pl=\"xs\" style={{ borderLeft: \"2px solid var(--mantine-color-default-border)\" }}>\n          {(channel.clients ?? []).map((client) => <Group key={client.client_id} gap={6} wrap=\"nowrap\" style={{ minWidth: 0 }}>\n            <Text size=\"xs\" fw={600} style={{ whiteSpace: \"nowrap\", fontVariantNumeric: \"tabular-nums\" }}>{client.ip_address || \"Unknown IP\"}</Text>\n            <Text size=\"xs\" c=\"dimmed\" lineClamp={1} style={{ minWidth: 0 }}>{client.user_agent || \"Unknown client\"}</Text>\n          </Group>)}\n          {typeof channel.client_count === \"number\" && channel.client_count > (channel.clients ?? []).length && <Text size=\"xs\" c=\"dimmed\">+{channel.client_count - (channel.clients ?? []).length} more not listed by Dispatcharr</Text>}\n        </Stack>}\n        {options.showStopButton && <Group justify=\"flex-end\"><ActionButton requestId=\"stopChannel\" params={{ channel_id: String(channel.channel_id) }} label={\"Stop \" + (channel.channel_name || \"channel\")} icon=\"power\" color=\"red\" variant=\"light\" size=\"compact-xs\" successMessage=\"Channel stopped\">Stop</ActionButton></Group>}\n      </Stack>\n    </Paper>)}\n  </Stack></ScrollArea>}\n</Stack>"
+}
