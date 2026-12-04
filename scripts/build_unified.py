@@ -101,6 +101,17 @@ widget = {
             "cacheSeconds": 3600,
         },
         "posterHash": tautulli_image_hash(300, 450, {"fallback": "poster"}),
+        # City, region and country for a remote stream's IP (Tautulli asks plex.tv).
+        "geoip": {
+            "source": "default",
+            "kind": "query",
+            "method": "GET",
+            "path": "/api/v2",
+            "trigger": "manual",
+            "query": {"cmd": "get_geoip_lookup", "ip_address": {"$param": "ip"}},
+            "permission": "view",
+            "cacheSeconds": 3600,
+        },
         "stop_session": {
             "source": "default",
             "kind": "action",
@@ -203,6 +214,12 @@ widget = {
         "showClients": {
             "label": "Show Dispatcharr clients",
             "description": "List each viewer's IP address and user agent under the channel.",
+            "control": "switch",
+            "default": True,
+        },
+        "showPlexIp": {
+            "label": "Show Plex IP address and location",
+            "description": "Each Plex player's IP address, plus city, region and country for remote streams (looked up through Tautulli and cached for an hour).",
             "control": "switch",
             "default": True,
         },
