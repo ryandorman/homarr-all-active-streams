@@ -7,9 +7,10 @@
         <Group gap={4}>
           {options.showPlex && <Badge size="xs" color="orange" variant="light" leftSection={<Image src="__PLEX_LOGO__" alt="" w={10} h={10} fit="contain" />}>{typeof data.activity?.response?.data?.stream_count === "number" || typeof data.activity?.response?.data?.stream_count === "string" ? data.activity.response.data.stream_count : "—"} Plex</Badge>}
           {options.showDispatcharr && <Badge size="xs" color="teal" variant="light" leftSection={<Image src="__DISPATCHARR_LOGO__" alt="" w={10} h={10} fit="contain" />}>{Array.isArray(data.live?.channels) ? data.live.channels.length : "—"} Dispatcharr</Badge>}
-          {__PLEX_LIST__.length > 0 && <Badge size="xs" color="green" variant="light">{data.activity?.response?.data?.stream_count_direct_play ?? 0} Direct</Badge>}
-          {__PLEX_LIST__.length > 0 && <Badge size="xs" color="blue" variant="light">{data.activity?.response?.data?.stream_count_direct_stream ?? 0} Stream</Badge>}
-          {__PLEX_LIST__.length > 0 && <Badge size="xs" color="red" variant="light">{data.activity?.response?.data?.stream_count_transcode ?? 0} Transcode</Badge>}
+          {__PLEX_LIST__.length > 0 && <Badge size="xs" color="cyan" variant="light" title="Total Plex bandwidth" leftSection={<Icon name="gauge" size={10} />}>{(Number(data.activity?.response?.data?.total_bandwidth) / 1000 || 0).toFixed(1)} Mbps</Badge>}
+          {__PLEX_LIST__.length > 0 && <Badge size="xs" color="green" variant="light">{data.activity?.response?.data?.stream_count_direct_play ?? 0} Direct · {((data.activity?.response?.data?.sessions ?? []).reduce((a, s) => a + (s.transcode_decision !== "transcode" && s.transcode_decision !== "copy" ? Number(s.bandwidth) || 0 : 0), 0) / 1000).toFixed(1)} Mbps</Badge>}
+          {__PLEX_LIST__.length > 0 && <Badge size="xs" color="blue" variant="light">{data.activity?.response?.data?.stream_count_direct_stream ?? 0} Stream · {((data.activity?.response?.data?.sessions ?? []).reduce((a, s) => a + (s.transcode_decision === "copy" ? Number(s.bandwidth) || 0 : 0), 0) / 1000).toFixed(1)} Mbps</Badge>}
+          {__PLEX_LIST__.length > 0 && <Badge size="xs" color="red" variant="light">{data.activity?.response?.data?.stream_count_transcode ?? 0} Transcode · {((data.activity?.response?.data?.sessions ?? []).reduce((a, s) => a + (s.transcode_decision === "transcode" ? Number(s.bandwidth) || 0 : 0), 0) / 1000).toFixed(1)} Mbps</Badge>}
         </Group>
       </Stack>
     </Group>
